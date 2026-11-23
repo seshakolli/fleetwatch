@@ -1,0 +1,13 @@
+# Ask one simulated robot to misbehave. duration_sec 0 latches until CLEAR.
+# CLEAR of dead_battery restores the charge from just before the injection.
+
+uint8 NONE=0
+uint8 DEAD_BATTERY=1
+uint8 LOST_HEARTBEAT=2
+uint8 STUCK=3
+uint8 CLEAR=4
+uint8 fault
+float32 duration_sec
+---
+bool success
+string message

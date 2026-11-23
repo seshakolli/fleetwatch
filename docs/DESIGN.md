@@ -52,7 +52,7 @@ Each robot is its own process and its own DDS participant. That is heavier than 
 The monitor is centralized. It subscribes to a configured set of robot ids, keeps one track per robot, and publishes two fleet-level streams:
 
 - `/fleet/alerts` is an event stream. An alert is emitted when a condition becomes true, and a recovery is emitted when it clears. The same condition does not spam the topic on every tick.
-- `/fleet/state` is a snapshot of every track, published several times a second. Durability is transient local, so a dashboard that starts late still gets the latest snapshot immediately.
+- `/fleet/state` is a snapshot of every track plus the last few alerts, published several times a second. Durability is transient local, so a dashboard that starts late still renders the floor and the recent alert tape without replaying the whole event stream as if those alerts were new.
 
 SQLite is the system of record for alerts and the latest pose of each robot. The dashboard is a subscriber with a short memory; it is not the place that remembers why a robot was flagged an hour ago.
 
@@ -144,7 +144,7 @@ Heartbeat loss and critical battery are `CRITICAL`. Low battery and stuck are `W
 
 ### `fleet_interfaces/msg/RobotSnapshot` and `FleetState`
 
-`FleetState` carries `robot_count`, `online_count`, `active_alert_count`, and a `RobotSnapshot[]`. Each snapshot is the track: pose, battery, status, heartbeat age, and the three boolean conditions. `seconds_since_heartbeat` is `-1` when no beat has arrived yet.
+`FleetState` carries `robot_count`, `online_count`, `active_alert_count`, a `RobotSnapshot[]`, and `recent_alerts` (the same `Alert` type, last 20). Each snapshot is the track: pose, battery, status, heartbeat age, dock, and the three boolean conditions. `seconds_since_heartbeat` is `-1` when no beat has arrived yet. The dashboard reads this one latched topic; `/fleet/alerts` stays the live stream for anything that wants the edge itself.
 
 ### `fleet_interfaces/srv/InjectFault`
 
