@@ -38,8 +38,10 @@ Jazzy is Tier 1 on Ubuntu 24.04. Humble would mean a 22.04 container. Setup once
 # https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html
 sudo apt update
 sudo apt install -y ros-jazzy-ros-base python3-colcon-common-extensions python3-pytest \
-  ros-jazzy-launch-testing ros-jazzy-launch-testing-ament-cmake
+  ros-jazzy-launch-testing ros-jazzy-launch-testing-ament-cmake build-essential
 ```
+
+Message generation links a tiny C++ file. If `c++` on your machine is clang and the link fails looking for `libstdc++`, the Makefile already selects gcc.
 
 Then:
 
@@ -77,15 +79,35 @@ Alerts also land in SQLite at `/tmp/fleetwatch/fleet.db` (override with `db_path
 
 ## Sample run
 
-`make run`, then in another shell:
+This is from a real launch on this repo. Before the faults, all four robots were online and moving, and the monitor had nothing open. Then:
 
 ```bash
 scripts/inject_fault.sh amr_02 lost_heartbeat
 scripts/inject_fault.sh amr_04 dead_battery
+scripts/inject_fault.sh amr_03 stuck
 make status
 ```
 
-The monitor logs one line per transition, for example `FLEET_ALERT code=HEARTBEAT_LOST robot=amr_02`. A captured table and dashboard image from a real run are added with the verification notes.
+`amr_02` keeps publishing pose (it stays online and `MOVING`) and only the heartbeat stops. `amr_03` stays `MOVING` with no progress. `amr_04` reports 0% and stops. `amr_01` is untouched.
+
+```text
+robot    status        batt       x       y     yaw heartbeat      flags
+amr_01   MOVING       94.5%   15.86    2.45    1.41 ok 0.4s        -
+amr_02   MOVING       86.5%   15.99    9.36    2.11 LOST 15.5s     hb
+amr_03   MOVING       72.3%    9.64   14.89    2.85 ok 0.5s        stuck
+amr_04   FAULT         0.0%    8.45   16.08   -0.01 ok 0.5s        critical
+
+alert amr_04: battery 0.0% is at or below 10%
+alert amr_04: battery 0.0% is at or below 20%
+alert amr_02: no heartbeat for 3.1s
+alert amr_03: moved 0.04 m in 6.1s while MOVING
+```
+
+The same run on the dashboard:
+
+![Fleetwatch after three injected faults](docs/dashboard.png)
+
+The monitor log for those edges is `FLEET_ALERT code=HEARTBEAT_LOST robot=amr_02`, and the matching lines for `CRITICAL_BATTERY`, `LOW_BATTERY`, and `STUCK`.
 
 ## Tests and CI
 
