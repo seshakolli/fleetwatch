@@ -100,7 +100,6 @@ class DashboardNode(Node):
             "robots": [],
             "recent_alerts": [],
         }
-        self._page = _load_page()
         self.create_subscription(FleetState, FLEET_STATE, self._on_state, state_qos())
 
         host = str(self.get_parameter("host").value)
@@ -128,7 +127,7 @@ class DashboardNode(Node):
             def do_GET(self):  # noqa: N802
                 path = urlparse(self.path).path
                 if path == "/":
-                    self._send(200, "text/html; charset=utf-8", node._page)
+                    self._send(200, "text/html; charset=utf-8", _load_page())
                     return
                 if path == "/api/health":
                     body = json.dumps({"ok": True}).encode("utf-8")

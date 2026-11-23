@@ -76,7 +76,7 @@ def generate_test_description():
     )
     return LaunchDescription(
         [
-            SetEnvironmentVariable("ROS_LOCALHOST_ONLY", "1"),
+            SetEnvironmentVariable("ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST"),
             SetEnvironmentVariable("ROS_DOMAIN_ID", "77"),
             monitor,
             silent,

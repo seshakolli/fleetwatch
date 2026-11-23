@@ -1,5 +1,9 @@
 SHELL := /bin/bash
 ROS_SETUP ?= /opt/ros/jazzy/setup.bash
+# Message generation links a small C++ program. On machines where /usr/bin/c++
+# is clang and libstdc++.so lives only on the gcc path, that link fails.
+export CC ?= gcc
+export CXX ?= g++
 
 .PHONY: build test test-unit test-ros run demo status clean
 

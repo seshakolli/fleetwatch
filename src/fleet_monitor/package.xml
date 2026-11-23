@@ -4,7 +4,7 @@
   <name>fleet_monitor</name>
   <version>0.1.0</version>
   <description>Aggregates robot telemetry, raises heartbeat, battery, and stuck alerts, and serves an operator view.</description>
-  <maintainer email="fleetwatch@localhost">Fleetwatch Maintainers</maintainer>
+  <maintainer email="maintainers@fleetwatch.example">Fleetwatch Maintainers</maintainer>
   <license>Apache-2.0</license>
 
   <buildtool_depend>ament_python</buildtool_depend>

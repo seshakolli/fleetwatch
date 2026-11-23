@@ -2,10 +2,11 @@
 FROM ros:jazzy-ros-base
 
 ENV DEBIAN_FRONTEND=noninteractive \
-    ROS_LOCALHOST_ONLY=1 \
+    ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
     PYTHONDONTWRITEBYTECODE=1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential \
         python3-colcon-common-extensions \
         python3-pytest \
         ros-jazzy-launch-testing \

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fleet_common.codes import NAME_TO_FAULT, FaultKind
+from fleet_common.codes import FAULT_NAMES, FaultKind
 from fleet_common.qos import heartbeat_qos, telemetry_qos
 from fleet_common.topics import heartbeat_topic, inject_fault_service, telemetry_topic
 from fleet_interfaces.msg import Heartbeat, Telemetry
@@ -148,10 +148,15 @@ class RobotNode(Node):
             response.success = False
             response.message = "fault NONE is not an injection"
             return response
-        name = NAME_TO_FAULT[kind]
-        response.message = self.robot.apply_fault(
-            name, _now_seconds(self), float(request.duration_sec)
-        )
+        try:
+            response.message = self.robot.apply_fault(
+                FAULT_NAMES[kind], _now_seconds(self), float(request.duration_sec)
+            )
+        except Exception as exc:  # a bad injection must not take the robot down
+            response.success = False
+            response.message = str(exc)
+            self.get_logger().error(f"{self.robot_id} inject failed: {exc}")
+            return response
         response.success = True
         self.get_logger().warning(f"{self.robot_id} {response.message}")
         return response

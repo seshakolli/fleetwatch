@@ -177,8 +177,8 @@ def generate_launch_description():
             DeclareLaunchArgument("stuck_timeout_sec", default_value="6.0"),
             DeclareLaunchArgument("localhost_only", default_value="true"),
             SetEnvironmentVariable(
-                "ROS_LOCALHOST_ONLY",
-                "1",
+                "ROS_AUTOMATIC_DISCOVERY_RANGE",
+                "LOCALHOST",
                 condition=IfCondition(LaunchConfiguration("localhost_only")),
             ),
             OpaqueFunction(function=_launch_setup),

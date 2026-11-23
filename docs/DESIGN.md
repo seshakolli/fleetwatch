@@ -205,7 +205,7 @@ Four participants on one host with `ROS_LOCALHOST_ONLY=1` is an easy graph. The 
 - Mitigations, in the order I would try them: a Fast DDS discovery server (or Cyclone’s equivalent), unicast peers, one `ROS_DOMAIN_ID` per site, and composition so a robot computer is one participant publishing many topics rather than one process per node.
 - This slice still uses one process per robot on purpose, so a killed process is a real heartbeat loss. That choice is for the demo and the launch test. It is not the deployment shape for a hundred robots.
 
-`ROS_LOCALHOST_ONLY` is set in the launch file and the container so a laptop running two fleets, or a shared lab network, does not merge them by accident. Multi-host operation means turning that off on purpose (milestone M4).
+The launch file and the container set `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` so a laptop running two fleets, or a shared lab network, does not merge them by accident. Jazzy still honors the older `ROS_LOCALHOST_ONLY`, but when that variable is set it overrides the new one and logs a warning, so this slice does not set it. Multi-host operation means turning localhost discovery off on purpose (milestone M4).
 
 ### Central monitor, not one monitor per robot
 
