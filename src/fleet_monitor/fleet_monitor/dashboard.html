@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fleetwatch</title>
+  <style>
+    :root {
+      --bg: #12140e;
+      --panel: #1c2016;
+      --panel-2: #24291c;
+      --line: #343a2b;
+      --text: #ebe4d4;
+      --muted: #978f7d;
+      --amber: #e2a43a;
+      --amber-dim: #6e5424;
+      --ok: #9cba6a;
+      --crit: #e15b3c;
+      --charge: #79b0c2;
+      --idle: #8d8878;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", "Helvetica Neue", sans-serif;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      min-height: 100%;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--line);
+      background: #161910;
+    }
+    .brand { display: flex; gap: 12px; align-items: center; min-width: 220px; }
+    .mark {
+      width: 14px; height: 14px;
+      background: var(--amber);
+      clip-path: polygon(50% 0, 100% 100%, 0 100%);
+    }
+    h1 {
+      font-size: 16px;
+      letter-spacing: 0.16em;
+      font-weight: 650;
+      margin: 0;
+    }
+    .brand p { margin: 2px 0 0; color: var(--muted); font-size: 12px; letter-spacing: 0.04em; }
+    .stats { display: flex; gap: 22px; flex: 1; }
+    .stats div { display: flex; flex-direction: column; }
+    .stats strong { font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 600; }
+    .stats span { color: var(--muted); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; }
+    .link {
+      font-family: ui-monospace, "Cascadia Code", monospace;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border: 1px solid var(--line);
+      padding: 6px 10px;
+    }
+    .link.live { color: var(--ok); border-color: #3e5230; }
+    .link.wait { color: var(--amber); border-color: var(--amber-dim); }
+    .link.down { color: var(--crit); border-color: #6e3428; }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.8fr);
+      min-height: 0;
+    }
+    .map-wrap {
+      position: relative;
+      border-right: 1px solid var(--line);
+      min-height: 320px;
+    }
+    canvas { width: 100%; height: 100%; display: block; }
+    .empty {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      padding: 24px;
+      text-align: center;
+      pointer-events: none;
+    }
+    #cards {
+      overflow: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      padding: 10px 12px 12px;
+    }
+    .card header {
+      background: transparent;
+      border: 0;
+      padding: 0 0 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .card h2 {
+      margin: 0;
+      font-size: 14px;
+      letter-spacing: 0.08em;
+    }
+    .pill {
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+    .pill.MOVING { color: var(--amber); }
+    .pill.CHARGING { color: var(--charge); }
+    .pill.FAULT, .pill.OFFLINE { color: var(--crit); }
+    .pill.IDLE { color: var(--idle); }
+    .battery {
+      height: 8px;
+      background: #2a2f22;
+      margin: 4px 0 8px;
+    }
+    .battery > div { height: 100%; }
+    .meta {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 12px;
+      color: var(--muted);
+      font-family: ui-monospace, "Cascadia Code", monospace;
+      font-size: 12px;
+    }
+    .meta b { color: var(--text); font-weight: 500; }
+    .flags { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+    .flag {
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border: 1px solid var(--line);
+    }
+    .flag.warn { color: var(--amber); border-color: var(--amber-dim); }
+    .flag.crit { color: var(--crit); border-color: #6e3428; }
+    #tape {
+      border-top: 1px solid var(--line);
+      max-height: 196px;
+      overflow: auto;
+      background: #10130c;
+    }
+    #tape h3 {
+      margin: 0;
+      padding: 8px 16px 0;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    ul { list-style: none; margin: 0; padding: 6px 0 10px; }
+    li {
+      display: grid;
+      grid-template-columns: 92px 88px 1fr;
+      gap: 12px;
+      padding: 5px 16px;
+      font-family: ui-monospace, "Cascadia Code", monospace;
+      font-size: 12px;
+      border-left: 3px solid transparent;
+    }
+    li.sev-2 { border-left-color: var(--crit); }
+    li.sev-1 { border-left-color: var(--amber); }
+    li.sev-0 { border-left-color: var(--ok); }
+    li .who { color: var(--text); }
+    li .code { color: var(--muted); }
+    .quiet { color: var(--muted); padding: 8px 16px 14px; font-size: 13px; }
+    @media (max-width: 800px) {
+      header { flex-wrap: wrap; gap: 12px; }
+      main { grid-template-columns: 1fr; }
+      .map-wrap { height: 320px; border-right: 0; border-bottom: 1px solid var(--line); }
+      li { grid-template-columns: 1fr; gap: 2px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="mark" aria-hidden="true"></div>
+      <div>
+        <h1>FLEETWATCH</h1>
+        <p>Simulated floor · rules on heartbeat, battery, stuck</p>
+      </div>
+    </div>
+    <div class="stats">
+      <div><strong id="online">–</strong><span>online</span></div>
+      <div><strong id="fleet">–</strong><span>robots</span></div>
+      <div><strong id="alerts">–</strong><span>open</span></div>
+    </div>
+    <div id="link" class="link wait">waiting</div>
+  </header>
+  <main>
+    <div class="map-wrap">
+      <canvas id="floor"></canvas>
+      <div id="empty" class="empty">No snapshot yet. The monitor publishes /fleet/state once it is up.</div>
+    </div>
+    <section id="cards"></section>
+  </main>
+  <section id="tape">
+    <h3>Alert tape</h3>
+    <p id="tape-empty" class="quiet">No alerts yet.</p>
+    <ul id="tape-list"></ul>
+  </section>
+  <script>
+    const ARENA = 20;
+    const COLORS = ["#e2a43a", "#79b0c2", "#9cba6a", "#d98b6a", "#c4b15a", "#8fb3a0"];
+    const canvas = document.getElementById("floor");
+    const ctx = canvas.getContext("2d");
+    let latest = null;
+    let down = false;
+
+    function resize() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      draw();
+    }
+
+    function world(x, y) {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      const pad = 28;
+      const scale = Math.min((width - pad * 2) / ARENA, (height - pad * 2) / ARENA);
+      const ox = (width - scale * ARENA) / 2;
+      const oy = (height - scale * ARENA) / 2;
+      return [ox + x * scale, oy + (ARENA - y) * scale, scale];
+    }
+
+    function draw() {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#171b12";
+      ctx.fillRect(0, 0, width, height);
+      const origin = world(0, 0);
+      const far = world(ARENA, ARENA);
+      const scale = origin[2];
+      ctx.strokeStyle = "#2e3426";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(far[0], far[1], origin[0] - far[0], origin[1] - far[1]);
+      ctx.beginPath();
+      for (let m = 0; m <= ARENA; m += 2) {
+        const a = world(m, 0);
+        const b = world(m, ARENA);
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+        const c = world(0, m);
+        const d = world(ARENA, m);
+        ctx.moveTo(c[0], c[1]);
+        ctx.lineTo(d[0], d[1]);
+      }
+      ctx.stroke();
+      ctx.fillStyle = "#6d6758";
+      ctx.font = "11px ui-monospace, monospace";
+      ctx.fillText("0", origin[0] + 4, origin[1] - 4);
+      ctx.fillText("20 m", far[0] + 4, far[1] + 14);
+
+      if (!latest || !latest.robots || !latest.robots.length) return;
+      const docks = new Map();
+      latest.robots.forEach((robot) => {
+        docks.set(robot.dock_x.toFixed(1) + "," + robot.dock_y.toFixed(1), robot);
+      });
+      docks.forEach((robot) => {
+        const p = world(robot.dock_x, robot.dock_y);
+        ctx.fillStyle = "#2a4038";
+        ctx.fillRect(p[0] - 7, p[1] - 7, 14, 14);
+        ctx.strokeStyle = "#79b0c2";
+        ctx.strokeRect(p[0] - 7, p[1] - 7, 14, 14);
+      });
+      latest.robots.forEach((robot, index) => {
+        const p = world(robot.x, robot.y);
+        const color = COLORS[index % COLORS.length];
+        ctx.save();
+        ctx.translate(p[0], p[1]);
+        ctx.rotate(-robot.yaw);
+        ctx.globalAlpha = robot.online ? 1 : 0.45;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(11, 0);
+        ctx.lineTo(-8, 6);
+        ctx.lineTo(-5, 0);
+        ctx.lineTo(-8, -6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = robot.online ? "#ebe4d4" : "#6d6758";
+        ctx.font = "12px ui-monospace, monospace";
+        ctx.fillText(robot.robot_id, p[0] + 12, p[1] - 8);
+        const bw = 28;
+        const bh = 4;
+        ctx.fillStyle = "#2a2f22";
+        ctx.fillRect(p[0] + 12, p[1] - 4, bw, bh);
+        ctx.fillStyle = batteryColor(robot);
+        ctx.fillRect(p[0] + 12, p[1] - 4, bw * Math.max(0, Math.min(100, robot.battery_percent)) / 100, bh);
+      });
+    }
+
+    function batteryColor(robot) {
+      if (robot.critical_battery) return "#e15b3c";
+      if (robot.low_battery) return "#e2a43a";
+      return "#9cba6a";
+    }
+
+    function render(data) {
+      latest = data;
+      document.getElementById("online").textContent = data.waiting ? "–" : String(data.online_count);
+      document.getElementById("fleet").textContent = data.waiting ? "–" : String(data.robot_count);
+      document.getElementById("alerts").textContent = data.waiting ? "–" : String(data.active_alert_count);
+      document.getElementById("empty").style.display = data.robots && data.robots.length ? "none" : "grid";
+      const cards = document.getElementById("cards");
+      cards.innerHTML = "";
+      (data.robots || []).forEach((robot) => {
+        const card = document.createElement("article");
+        card.className = "card";
+        const flags = [];
+        if (!robot.heartbeat_ok && robot.seconds_since_heartbeat >= 0) flags.push(["hb lost", "crit"]);
+        else if (robot.seconds_since_heartbeat < 0) flags.push(["hb waiting", "warn"]);
+        if (robot.critical_battery) flags.push(["critical battery", "crit"]);
+        else if (robot.low_battery) flags.push(["low battery", "warn"]);
+        if (robot.stuck) flags.push(["stuck", "warn"]);
+        if (!robot.online) flags.push(["telemetry stale", "crit"]);
+        const hb = robot.seconds_since_heartbeat < 0
+          ? "waiting"
+          : (robot.heartbeat_ok ? "ok " : "LOST ") + robot.seconds_since_heartbeat.toFixed(1) + "s";
+        card.innerHTML =
+          "<header><h2>" + robot.robot_id + "</h2><div class='pill " + robot.status_name + "'>" + robot.status_name + "</div></header>" +
+          "<div class='battery'><div style='width:" + Math.max(0, Math.min(100, robot.battery_percent)) + "%;background:" + batteryColor(robot) + "'></div></div>" +
+          "<div class='meta'>" +
+            "<div>battery <b>" + robot.battery_percent.toFixed(1) + "%</b></div>" +
+            "<div>speed <b>" + robot.linear_speed.toFixed(2) + " m/s</b></div>" +
+            "<div>pose <b>" + robot.x.toFixed(1) + ", " + robot.y.toFixed(1) + "</b></div>" +
+            "<div>heartbeat <b>" + hb + "</b></div>" +
+          "</div>" +
+          "<div class='flags'>" + flags.map((flag) => "<span class='flag " + flag[1] + "'>" + flag[0] + "</span>").join("") + "</div>";
+        cards.appendChild(card);
+      });
+      const list = document.getElementById("tape-list");
+      const empty = document.getElementById("tape-empty");
+      const alerts = (data.recent_alerts || []).slice().reverse();
+      list.innerHTML = "";
+      empty.style.display = alerts.length ? "none" : "block";
+      alerts.forEach((alert) => {
+        const li = document.createElement("li");
+        li.className = "sev-" + alert.severity;
+        li.innerHTML = "<span class='who'>" + alert.robot_id + "</span><span class='code'>" + alert.code_name + "</span><span>" + alert.message + "</span>";
+        list.appendChild(li);
+      });
+      draw();
+    }
+
+    async function refresh() {
+      const link = document.getElementById("link");
+      try {
+        const response = await fetch("/api/state", { cache: "no-store" });
+        if (!response.ok) throw new Error(String(response.status));
+        const data = await response.json();
+        down = false;
+        link.textContent = data.waiting ? "waiting" : "live";
+        link.className = "link " + (data.waiting ? "wait" : "live");
+        render(data);
+      } catch (err) {
+        down = true;
+        link.textContent = "link lost";
+        link.className = "link down";
+      }
+    }
+
+    window.addEventListener("resize", resize);
+    resize();
+    refresh();
+    setInterval(refresh, 500);
+  </script>
+</body>
+</html>
