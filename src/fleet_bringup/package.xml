@@ -14,7 +14,6 @@
   <exec_depend>fleet_sim</exec_depend>
   <exec_depend>rclpy</exec_depend>
 
-  <test_depend>ament_cmake_pytest</test_depend>
   <test_depend>launch_testing_ament_cmake</test_depend>
   <test_depend>fleet_common</test_depend>
   <test_depend>python3-pytest</test_depend>

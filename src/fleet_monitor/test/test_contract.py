@@ -1,0 +1,38 @@
+"""The Python enums and the generated messages are one contract.
+
+Skipped when the workspace has not been built and sourced.
+"""
+
+import pytest
+
+pytest.importorskip("fleet_interfaces")
+
+from fleet_common.codes import AlertCode, FaultKind, Severity, Status  # noqa: E402
+from fleet_interfaces.msg import Alert, Telemetry  # noqa: E402
+from fleet_interfaces.srv import InjectFault  # noqa: E402
+
+
+def test_status_and_alert_codes_match_the_messages():
+    assert Telemetry.IDLE == int(Status.IDLE)
+    assert Telemetry.MOVING == int(Status.MOVING)
+    assert Telemetry.CHARGING == int(Status.CHARGING)
+    assert Telemetry.FAULT == int(Status.FAULT)
+    assert Telemetry.OFFLINE == int(Status.OFFLINE)
+
+    assert Alert.INFO == int(Severity.INFO)
+    assert Alert.WARN == int(Severity.WARN)
+    assert Alert.CRITICAL == int(Severity.CRITICAL)
+    assert Alert.HEARTBEAT_LOST == int(AlertCode.HEARTBEAT_LOST)
+    assert Alert.LOW_BATTERY == int(AlertCode.LOW_BATTERY)
+    assert Alert.CRITICAL_BATTERY == int(AlertCode.CRITICAL_BATTERY)
+    assert Alert.STUCK == int(AlertCode.STUCK)
+    assert Alert.HEARTBEAT_RESTORED == int(AlertCode.HEARTBEAT_RESTORED)
+    assert Alert.BATTERY_RECOVERED == int(AlertCode.BATTERY_RECOVERED)
+    assert Alert.STUCK_CLEARED == int(AlertCode.STUCK_CLEARED)
+
+    request = InjectFault.Request
+    assert request.NONE == int(FaultKind.NONE)
+    assert request.DEAD_BATTERY == int(FaultKind.DEAD_BATTERY)
+    assert request.LOST_HEARTBEAT == int(FaultKind.LOST_HEARTBEAT)
+    assert request.STUCK == int(FaultKind.STUCK)
+    assert request.CLEAR == int(FaultKind.CLEAR)
