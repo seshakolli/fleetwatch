@@ -15,4 +15,8 @@ uint8 STUCK=4
 uint8 HEARTBEAT_RESTORED=5
 uint8 BATTERY_RECOVERED=6
 uint8 STUCK_CLEARED=7
+uint8 ANOMALY=8
+uint8 ANOMALY_CLEARED=9
 string message
+float32 score
+string features

@@ -4,7 +4,7 @@
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
-  echo "usage: scripts/inject_fault.sh <robot_id> <dead_battery|lost_heartbeat|stuck|clear> [duration_sec]" >&2
+  echo "usage: scripts/inject_fault.sh <robot_id> <dead_battery|lost_heartbeat|stuck|clear|excess_drain|wheel_slip|heartbeat_jitter> [duration_sec]" >&2
   exit 2
 fi
 
@@ -17,6 +17,9 @@ case "$name" in
   lost_heartbeat) code=2 ;;
   stuck) code=3 ;;
   clear) code=4 ;;
+  excess_drain) code=5 ;;
+  wheel_slip) code=6 ;;
+  heartbeat_jitter) code=7 ;;
   *)
     echo "unknown fault: $name" >&2
     exit 2

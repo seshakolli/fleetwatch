@@ -30,6 +30,8 @@ class AlertCode(IntEnum):
     HEARTBEAT_RESTORED = 5
     BATTERY_RECOVERED = 6
     STUCK_CLEARED = 7
+    ANOMALY = 8
+    ANOMALY_CLEARED = 9
 
 
 class FaultKind(IntEnum):
@@ -38,6 +40,9 @@ class FaultKind(IntEnum):
     LOST_HEARTBEAT = 2
     STUCK = 3
     CLEAR = 4
+    EXCESS_DRAIN = 5
+    WHEEL_SLIP = 6
+    HEARTBEAT_JITTER = 7
 
 
 FAULT_NAMES = {
@@ -45,6 +50,9 @@ FAULT_NAMES = {
     FaultKind.LOST_HEARTBEAT: "lost_heartbeat",
     FaultKind.STUCK: "stuck",
     FaultKind.CLEAR: "clear",
+    FaultKind.EXCESS_DRAIN: "excess_drain",
+    FaultKind.WHEEL_SLIP: "wheel_slip",
+    FaultKind.HEARTBEAT_JITTER: "heartbeat_jitter",
 }
 
 NAME_TO_FAULT = {name: kind for kind, name in FAULT_NAMES.items()}

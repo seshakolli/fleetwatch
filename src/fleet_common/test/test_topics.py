@@ -18,7 +18,15 @@ def test_topic_names_are_absolute():
 
 
 def test_fault_names_round_trip():
-    assert set(NAME_TO_FAULT) == {"dead_battery", "lost_heartbeat", "stuck", "clear"}
+    assert set(NAME_TO_FAULT) == {
+        "dead_battery",
+        "lost_heartbeat",
+        "stuck",
+        "clear",
+        "excess_drain",
+        "wheel_slip",
+        "heartbeat_jitter",
+    }
     for kind, name in FAULT_NAMES.items():
         assert NAME_TO_FAULT[name] is kind
 

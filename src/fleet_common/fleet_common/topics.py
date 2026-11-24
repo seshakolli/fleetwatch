@@ -4,6 +4,7 @@ import re
 
 FLEET_ALERTS = "/fleet/alerts"
 FLEET_STATE = "/fleet/state"
+FLEET_ANOMALY = "/fleet/anomaly"
 
 _ROBOT_ID = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 

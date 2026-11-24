@@ -6,6 +6,9 @@ uint8 DEAD_BATTERY=1
 uint8 LOST_HEARTBEAT=2
 uint8 STUCK=3
 uint8 CLEAR=4
+uint8 EXCESS_DRAIN=5
+uint8 WHEEL_SLIP=6
+uint8 HEARTBEAT_JITTER=7
 uint8 fault
 float32 duration_sec
 ---

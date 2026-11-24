@@ -11,6 +11,8 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/Alert.msg"
   "msg/RobotSnapshot.msg"
   "msg/FleetState.msg"
+  "msg/AnomalyStatus.msg"
+  "msg/FleetAnomaly.msg"
   "srv/InjectFault.srv"
   DEPENDENCIES builtin_interfaces
 )

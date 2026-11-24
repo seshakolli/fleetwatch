@@ -29,6 +29,8 @@ def test_status_and_alert_codes_match_the_messages():
     assert Alert.HEARTBEAT_RESTORED == int(AlertCode.HEARTBEAT_RESTORED)
     assert Alert.BATTERY_RECOVERED == int(AlertCode.BATTERY_RECOVERED)
     assert Alert.STUCK_CLEARED == int(AlertCode.STUCK_CLEARED)
+    assert Alert.ANOMALY == int(AlertCode.ANOMALY)
+    assert Alert.ANOMALY_CLEARED == int(AlertCode.ANOMALY_CLEARED)
 
     request = InjectFault.Request
     assert request.NONE == int(FaultKind.NONE)
@@ -36,3 +38,6 @@ def test_status_and_alert_codes_match_the_messages():
     assert request.LOST_HEARTBEAT == int(FaultKind.LOST_HEARTBEAT)
     assert request.STUCK == int(FaultKind.STUCK)
     assert request.CLEAR == int(FaultKind.CLEAR)
+    assert request.EXCESS_DRAIN == int(FaultKind.EXCESS_DRAIN)
+    assert request.WHEEL_SLIP == int(FaultKind.WHEEL_SLIP)
+    assert request.HEARTBEAT_JITTER == int(FaultKind.HEARTBEAT_JITTER)
