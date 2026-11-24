@@ -108,7 +108,59 @@ The dashboard is a single-page view served by a node in the standard library `ht
 
 The page shows a floor grid, one card per robot, and the recent alert tape. Empty and disconnected states are explicit.
 
-`fleet_status` prints the same snapshot as a table for terminals and for tests that want text.
+`fleet_status` prints the same snapshot as a table for terminals and for tests that want text. An open anomaly is an extra flag on that table, read from `/fleet/anomaly`, not from the rule snapshot.
+
+## Learned anomaly check
+
+The rule monitor is unchanged. Heartbeat loss is still "no beat for 3 seconds." The anomaly node is a second subscriber of the same telemetry and heartbeats. It never imports `FleetTracker`. When a 10 second window is far from the healthy cloud it publishes `ANOMALY` on `/fleet/alerts` with a score and the two features that moved, and it latches the latest score on `/fleet/anomaly` so a late `fleet_status` still shows it. `ANOMALY_CLEARED` fires after two quiet windows. The dashboard draws both: the tape comes from the alert topic, the chip on the card comes from the latched score.
+
+### Why unsupervised, and why not an isolation forest
+
+There is no labeled warehouse log. The thing we can generate on demand is a healthy patrol, so the model is fit only on that. Faults are for evaluation and for the demo, not for training.
+
+An isolation forest was the first model, and it is the wrong one for this feature set. Healthy heartbeats are a 1 second timer, so heartbeat jitter in the training matrix is the constant 0. A forest only splits between the min and the max it has seen, and a constant feature has no range, so a later jitter of about 1 second is not an outlier along that axis. On the held-out seeds the forest's recall was 1.00 for wheel slip, 0.50 for excess drain, and 0.125 for heartbeat jitter. That comparison is in [docs/EVALUATION.md](EVALUATION.md).
+
+The shipped model is a one-class Gaussian: Mahalanobis distance from the mean of the healthy windows. sklearn's `EmpiricalCovariance` estimates the cloud, and a diagonal variance floor (`0.02` %/m, `0.01` %/s, `0.02` m/s, `0.05` s) is added so a feature that does not vary in the training set can still move. The floor is larger than numerical noise and smaller than the subtle faults. The score is the square root of that distance, so it is in standard-deviation units. Top features are the two largest `|z|` above 1.5. They are a decomposition of the score, not a second model.
+
+The threshold is not the covariance estimator's default cutoff. Held-out healthy routes (seeds 17–24, never fit on) set one end. A tune set of the three faults (seeds 400–405, also never used in the reported evaluation) sets the other. The stored threshold, 5.067, sits a quarter of the way from the worst healthy window (0.73) to the mildest tune fault (18.1). Evaluation seeds start at 200 and 300.
+
+### Features
+
+Each feature is a 10 second window of telemetry at 10 Hz and heartbeats at 1 Hz. Charging samples are left out. A window with less than 0.5 m of motion or less than 2 s of `MOVING` is not scored, so a robot sitting on the dock does not look like a drain anomaly.
+
+| Feature | Definition | What a healthy patrol looks like | What the subtle fault does |
+| --- | --- | --- | --- |
+| `battery_per_meter` | Battery drop divided by distance, while `MOVING` | about 0.11 %/m | Rises when the pack works harder per metre, or when slip shrinks the distance |
+| `battery_drop_per_sec` | Battery drop divided by moving time | 0.08 %/s, the sim's drain constant | Excess drain multiplies this by 4.5, to 0.36 %/s |
+| `speed_residual` | Reported linear speed minus distance/dt | about 0 | Wheel slip keeps the reported command and integrates 45% of it |
+| `heartbeat_jitter_s` | Population std of inter-arrival | 0 for a timer | The jitter fault cycles gaps of 0.35 s to 2.6 s, std about 1 s |
+
+The long jitter gap is under the 3 second rule timeout. Excess drain from a 94% pack stays above 20% for the length of a demo. Slip at 45% still covers more than the 0.15 m stuck radius. Those three are the point of the model. The hard faults remain the rules' job, and a robot that is already in `FAULT` or `STUCK` does not need a score to be believed.
+
+### How the two detectors coexist
+
+A bad reading can raise both. That is acceptable: the rule alert is the safety action, the score is the explanation of a drift the rule has not crossed. The anomaly node does not suppress, delay, or rewrite rule alerts. Operators see one tape because both publishers use `/fleet/alerts`. The rule monitor does not subscribe to that topic, so the two publishers do not form a loop.
+
+Failure modes worth naming:
+
+- A fault that looks like a healthy corner. Slow turns already raise `battery_per_meter` a little, which is why that feature's healthy range is in the training set and why the variance floor is not tiny.
+- A new nominal regime that was not in the training routes: a faster cruise speed, a different pack chemistry, a robot that charges every few minutes. The cloud is global, not per robot. A robot that is healthy but different will score high. That is a false alarm, and it is the reason the next step is a per-robot baseline rather than a lower threshold.
+- A fault inside the floor. A 10% drain increase will not cross a threshold that sits at distance 5. The evaluation's perfect F1 is the separation of these particular fault sizes, not a claim about every degradation.
+- A dead process. The model only scores windows that keep arriving. No telemetry means no anomaly score. The heartbeat rule is what fires.
+
+### Training, versioning, retraining
+
+`make train` rolls 16 nominal routes (seeds 1–16, 46 s, stride 4 s, 144 windows) and writes `src/fleet_anomaly/fleet_anomaly/models/anomaly.joblib`. The file holds the mean, the ridge covariance, the precision, the threshold, the feature names, the window length, and the calibration note. Version is `0.2.0`. The node loads that file from the package directory. Replacing the file and restarting the node is the whole deploy.
+
+Retrain when the route set or the battery model changes, not on a timer. The check before swapping the artifact is the same evaluation: held-out healthy false-alarm rate and recall on the three faults, with seeds the trainer does not read. If healthy max and fault min overlap, do not ship the threshold; widen the variance floor or collect the new regime into the nominal set instead of lowering the cut until the demo looks good.
+
+What I would do next, in order:
+
+1. Per-robot baselines. Subtract each robot's own healthy mean before the fleet covariance, so a slower robot is not an anomaly relative to a faster one.
+2. Drift monitoring on the healthy score itself. A slow rise of the fleet's median score, with no single robot over threshold, is the cue to retrain.
+3. Only then a denser model, and only if the residuals stop being one feature at a time. The forest becomes reasonable once heartbeat jitter actually varies in the healthy logs.
+
+The numbers from the seeded evaluation are in [docs/EVALUATION.md](EVALUATION.md).
 
 ## Interfaces
 
@@ -137,18 +189,24 @@ Robots do not publish `OFFLINE`. The monitor uses that value when telemetry has 
 | Field | Values |
 | --- | --- |
 | `severity` | `INFO=0`, `WARN=1`, `CRITICAL=2` |
-| `code` | `HEARTBEAT_LOST=1`, `LOW_BATTERY=2`, `CRITICAL_BATTERY=3`, `STUCK=4`, `HEARTBEAT_RESTORED=5`, `BATTERY_RECOVERED=6`, `STUCK_CLEARED=7` |
+| `code` | `HEARTBEAT_LOST=1`, `LOW_BATTERY=2`, `CRITICAL_BATTERY=3`, `STUCK=4`, `HEARTBEAT_RESTORED=5`, `BATTERY_RECOVERED=6`, `STUCK_CLEARED=7`, `ANOMALY=8`, `ANOMALY_CLEARED=9` |
 | `message` | One sentence a human can read without the code table |
+| `score` | Anomaly score in standard-deviation units. Rule alerts leave this at 0 |
+| `features` | Top contributing features for an anomaly. Empty for rule alerts |
 
-Heartbeat loss and critical battery are `CRITICAL`. Low battery and stuck are `WARN`. Recoveries are `INFO`.
+Heartbeat loss and critical battery are `CRITICAL`. Low battery, stuck, and anomaly are `WARN`. Recoveries are `INFO`.
 
 ### `fleet_interfaces/msg/RobotSnapshot` and `FleetState`
 
-`FleetState` carries `robot_count`, `online_count`, `active_alert_count`, a `RobotSnapshot[]`, and `recent_alerts` (the same `Alert` type, last 20). Each snapshot is the track: pose, battery, status, heartbeat age, dock, and the three boolean conditions. `seconds_since_heartbeat` is `-1` when no beat has arrived yet. The dashboard reads this one latched topic; `/fleet/alerts` stays the live stream for anything that wants the edge itself.
+`FleetState` carries `robot_count`, `online_count`, `active_alert_count`, a `RobotSnapshot[]`, and `recent_alerts` (the same `Alert` type, last 20). Each snapshot is the track: pose, battery, status, heartbeat age, dock, and the three boolean conditions. `seconds_since_heartbeat` is `-1` when no beat has arrived yet. The dashboard reads robot pose from this topic and anomaly alerts from `/fleet/alerts` plus `/fleet/anomaly`.
+
+`FleetAnomaly` is the latched score list: one `AnomalyStatus` per robot that has been scored, with `score`, `active`, and `top_features`.
 
 ### `fleet_interfaces/srv/InjectFault`
 
-Request: `fault` (`DEAD_BATTERY=1`, `LOST_HEARTBEAT=2`, `STUCK=3`, `CLEAR=4`) and `duration_sec`. A duration of `0` latches until `CLEAR`. Response: `success` and a short `message`.
+Request: `fault` (`DEAD_BATTERY=1`, `LOST_HEARTBEAT=2`, `STUCK=3`, `CLEAR=4`, `EXCESS_DRAIN=5`, `WHEEL_SLIP=6`, `HEARTBEAT_JITTER=7`) and `duration_sec`. A duration of `0` latches until `CLEAR`. Response: `success` and a short `message`.
+
+The last three are the subtle faults. They do not zero the battery, freeze the pose, or stop the heartbeat.
 
 Service name: `/fleet/<id>/inject_fault`.
 
@@ -160,6 +218,7 @@ Service name: `/fleet/<id>/inject_fault`.
 | `/fleet/<id>/heartbeat` | `Heartbeat` | best effort | keep last 5 | volatile | 1 Hz |
 | `/fleet/alerts` | `Alert` | reliable | keep last 50 | volatile | on change |
 | `/fleet/state` | `FleetState` | reliable | keep last 1 | transient local | 5 Hz |
+| `/fleet/anomaly` | `FleetAnomaly` | reliable | keep last 1 | transient local | 1 Hz |
 
 QoS must match on both ends. The profiles live in `fleet_common.qos` so the sim and the monitor cannot drift.
 
@@ -241,9 +300,7 @@ The standard-library server is enough for four robots and a floor plan. Polling 
 
 **M2 — one real stack beside the fake ones.** Bring up a single Nav2 / Gazebo robot that publishes the same `Telemetry` and `Heartbeat`. The other robots stay kinematic. The point of the exercise is that the monitor does not gain a Gazebo dependency to supervise a Gazebo robot. Isaac only if a specific sensor story appears; it is a poor default for CI.
 
-**M3 — learned anomalies, rules kept.** This is the milestone that matches the owner’s background. Export features from the bag and the database: battery slope against distance traveled, heartbeat inter-arrival, speed residual against the commanded unicycle. Fit something boring and inspectable first (isolation forest or a one-class model on nominal patrols). Publish a score as another `Alert` code, or a sibling topic, from a node that does not import the rule tracker.
-
-Rules stay. A model that replaces the heartbeat timeout will eventually miss a dead robot on a day the training set did not look like, and it will be harder to explain in an interview than a 3 second timer. The model’s job is the residual the thresholds miss: a battery that drains twice as fast as the distance traveled, a robot that moves but only in a tight jitter inside the stuck radius, a heartbeat that never times out but becomes irregular.
+**M3 — learned anomalies, rules kept.** Shipped in this repo. A one-class Gaussian on four window features, trained on nominal patrols, publishing `ANOMALY` beside the rules. The isolation forest was fit and rejected; see the learned-anomaly section. Next inside this milestone is a per-robot baseline and a drift check on the healthy score, not a bigger model.
 
 **M4 — two hosts.** Discovery server, monitor and dashboard on an operator machine, robots on another, `ROS_LOCALHOST_ONLY` off, SQLite replaced by Postgres when there is a second writer or a second reader that needs the history. Not before.
 
@@ -289,6 +346,9 @@ The same startup-fault parameters and the `InjectFault` service are the scenario
 | Lost heartbeat | `lost_heartbeat` | `HEARTBEAT_LOST`, telemetry still updates, `online` can stay true |
 | Stuck robot | `stuck` | `STUCK` after the radius timeout, status stays `MOVING` |
 | Recovery | `clear`, or a finite `duration_sec` | matching `*_RESTORED` / `*_CLEARED` once the condition is actually gone |
+| Excess drain | `excess_drain` | No rule alert. `ANOMALY`, top feature `battery_drop_per_sec` |
+| Wheel slip | `wheel_slip` | No rule alert. `ANOMALY`, top feature `speed_residual` |
+| Heartbeat jitter | `heartbeat_jitter` | No rule alert. `ANOMALY`, top feature `heartbeat_jitter_s` |
 
 `make demo` launches the fault profile so a reviewer can watch the dashboard without typing service calls. `scripts/inject_fault.sh` is the manual path against a healthy fleet.
 
@@ -298,9 +358,9 @@ GitHub Actions starts `ros:jazzy-ros-base`, installs the colcon and launch-test 
 
 CI does not start the dashboard and does not need a display.
 
-## Out of scope for M0
+## Out of scope
 
-Localization, maps, multi-floor frames, authentication on the dashboard, HTTPS, alert acknowledgement, dynamic robot join, and any learned model. The dashboard binds to all interfaces on its port and should not be exposed past a laptop or a demo container.
+Localization, maps, multi-floor frames, authentication on the dashboard, HTTPS, alert acknowledgement, and dynamic robot join. The learned check that is in scope is the one-class Gaussian above. The dashboard binds to all interfaces on its port and should not be exposed past a laptop or a demo container.
 
 ## Layout
 
@@ -309,6 +369,8 @@ src/fleet_interfaces   messages and InjectFault
 src/fleet_common       topic names, QoS, codes
 src/fleet_sim          SimRobot and the robot node
 src/fleet_monitor      tracker, store, monitor, dashboard, CLI
-src/fleet_bringup      launch and launch test
+src/fleet_anomaly      features, nominal-cloud model, train, evaluate, anomaly node
+src/fleet_bringup      launch and launch tests
 docs/DESIGN.md         this document
+docs/EVALUATION.md     held-out precision, recall, latency, false alarms
 ```

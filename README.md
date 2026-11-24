@@ -2,12 +2,13 @@
 
 A ROS 2 fleet monitor for simulated mobile robots. Four robot processes patrol a 20 m floor, publish pose, battery, status, and a heartbeat, and a central monitor raises alerts when a heartbeat stops, the battery falls through a threshold, or a robot stays in `MOVING` without actually moving.
 
-This is a vertical slice, not a full stack. Kinematics are a small Python unicycle so the monitor can be tested without Gazebo. The detection rules do not import ROS, which is where a later anomaly model would plug in. The design notes, including why this is Jazzy and not Humble, live in [docs/DESIGN.md](docs/DESIGN.md).
+This is a vertical slice, not a full stack. Kinematics are a small Python unicycle so the monitor can be tested without Gazebo. Rule alerts (heartbeat, battery, stuck) stay the safety layer. A one-class Gaussian, trained only on healthy patrols, publishes a separate `ANOMALY` score when drain, wheel slip, or heartbeat jitter would not cross those rules. The design notes live in [docs/DESIGN.md](docs/DESIGN.md). The held-out numbers live in [docs/EVALUATION.md](docs/EVALUATION.md).
 
 ## What you can run
 
 - `ros2 launch fleet_bringup fleet.launch.py` starts four robots, the monitor, and a dashboard on port 8765.
-- `make demo` is the same launch with faults scheduled, so the dashboard shows a lost heartbeat, a stuck robot, and a critical battery without extra commands.
+- `make demo` schedules the rule faults: a lost heartbeat, a stuck robot, and a critical battery.
+- `make demo-anomaly` schedules an excess-drain fault the rules do not catch. The anomaly node raises `ANOMALY` once the 10 s window fills.
 - `scripts/inject_fault.sh amr_02 lost_heartbeat` injects a fault into a healthy fleet.
 - `ros2 run fleet_monitor fleet_status --once` prints the snapshot table.
 
@@ -38,6 +39,7 @@ Jazzy is Tier 1 on Ubuntu 24.04. Humble would mean a 22.04 container. Setup once
 # https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html
 sudo apt update
 sudo apt install -y ros-jazzy-ros-base python3-colcon-common-extensions python3-pytest \
+  python3-sklearn python3-joblib python3-matplotlib \
   ros-jazzy-launch-testing ros-jazzy-launch-testing-ament-cmake build-essential
 ```
 
@@ -49,7 +51,10 @@ Then:
 make build
 make run          # healthy fleet, dashboard on :8765
 make status       # one table from /fleet/state
-make demo         # scheduled faults
+make demo         # scheduled rule faults
+make demo-anomaly # excess drain, caught by the model
+make train        # refit models/anomaly.joblib from seeds 1-16
+make eval         # rewrite docs/EVALUATION.md from seeds the trainer does not use
 ```
 
 `make test` runs the ROS-free unit tests first, then `colcon test` (including the launch test).
@@ -61,9 +66,14 @@ scripts/inject_fault.sh amr_02 lost_heartbeat
 scripts/inject_fault.sh amr_03 stuck
 scripts/inject_fault.sh amr_04 dead_battery
 scripts/inject_fault.sh amr_02 clear
+scripts/inject_fault.sh amr_02 excess_drain
+scripts/inject_fault.sh amr_03 wheel_slip
+scripts/inject_fault.sh amr_04 heartbeat_jitter
 ```
 
-`lost_heartbeat` keeps pose data flowing and drops the 1 Hz beat, so the monitor marks the heartbeat lost while the robot can stay online. `stuck` freezes the pose and leaves status at `MOVING`. `dead_battery` publishes 0% and stops the robot; `clear` restores the pre-fault charge.
+`lost_heartbeat` keeps pose data flowing and drops the 1 Hz beat, so the monitor marks the heartbeat lost while the robot can stay online. `stuck` freezes the pose and leaves status at `MOVING`. `dead_battery` publishes 0% and stops the robot; `clear` restores the pre-fault charge. `excess_drain`, `wheel_slip`, and `heartbeat_jitter` leave the rule thresholds alone and are what the anomaly score is for. `make demo-anomaly` runs the excess-drain case. The card and the tape show the live score; the rules stay quiet:
+
+![Excess drain on amr_02, scored as an anomaly](docs/anomaly_dashboard.png)
 
 ## Packages
 
@@ -73,7 +83,8 @@ scripts/inject_fault.sh amr_02 clear
 | `fleet_common` | Topic names, QoS, shared codes |
 | `fleet_sim` | Kinematic robots and fault injection |
 | `fleet_monitor` | Rules, SQLite, dashboard, CLI |
-| `fleet_bringup` | Launch file and launch test |
+| `fleet_anomaly` | Window features, nominal-cloud model, anomaly node |
+| `fleet_bringup` | Launch file and launch tests |
 
 Alerts also land in SQLite at `/tmp/fleetwatch/fleet.db` (override with `db_path:=...`).
 
