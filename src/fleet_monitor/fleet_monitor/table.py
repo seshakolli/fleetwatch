@@ -5,7 +5,10 @@ from __future__ import annotations
 from fleet_monitor.logic import RobotView
 
 
-def format_fleet_table(robots: list[RobotView] | tuple[RobotView, ...]) -> str:
+def format_fleet_table(
+    robots: list[RobotView] | tuple[RobotView, ...],
+    extra_flags: dict[str, list[str]] | None = None,
+) -> str:
     header = (
         f"{'robot':<8} {'status':<10} {'batt':>7} {'x':>7} {'y':>7} "
         f"{'yaw':>7} {'heartbeat':<14} flags"
@@ -29,6 +32,8 @@ def format_fleet_table(robots: list[RobotView] | tuple[RobotView, ...]) -> str:
             flags.append("stuck")
         if not robot.online:
             flags.append("offline")
+        if extra_flags and robot.robot_id in extra_flags:
+            flags.extend(extra_flags[robot.robot_id])
         flag_text = ",".join(flags) if flags else "-"
         lines.append(
             f"{robot.robot_id:<8} {robot.status.name:<10} {robot.battery_percent:6.1f}% "

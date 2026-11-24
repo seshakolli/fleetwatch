@@ -7,8 +7,8 @@ import sys
 
 from fleet_common.codes import Status
 from fleet_common.qos import state_qos
-from fleet_common.topics import FLEET_STATE
-from fleet_interfaces.msg import FleetState
+from fleet_common.topics import FLEET_ANOMALY, FLEET_STATE
+from fleet_interfaces.msg import FleetAnomaly, FleetState
 from fleet_monitor.logic import RobotView
 from fleet_monitor.table import format_fleet_table
 
@@ -21,10 +21,15 @@ class _Once(Node):
     def __init__(self) -> None:
         super().__init__("fleet_status")
         self.snapshot: FleetState | None = None
+        self.anomaly: FleetAnomaly | None = None
         self.create_subscription(FleetState, FLEET_STATE, self._on_state, state_qos())
+        self.create_subscription(FleetAnomaly, FLEET_ANOMALY, self._on_anomaly, state_qos())
 
     def _on_state(self, msg: FleetState) -> None:
         self.snapshot = msg
+
+    def _on_anomaly(self, msg: FleetAnomaly) -> None:
+        self.anomaly = msg
 
 
 def _views(msg: FleetState) -> list[RobotView]:
@@ -74,7 +79,17 @@ def main(args=None) -> None:
             print("no fleet state received", file=sys.stderr)
             exit_code = 1
         else:
-            print(format_fleet_table(_views(node.snapshot)))
+            extra: dict[str, list[str]] = {}
+            if node.anomaly is not None:
+                for robot in node.anomaly.robots:
+                    if robot.active:
+                        extra[robot.robot_id] = [f"anomaly {robot.score:.2f}"]
+            print(format_fleet_table(_views(node.snapshot), extra))
+            if node.anomaly is not None:
+                for robot in node.anomaly.robots:
+                    if robot.active:
+                        detail = robot.top_features or robot.message
+                        print(f"anomaly {robot.robot_id} score={robot.score:.2f} {detail}")
             if node.snapshot.recent_alerts:
                 print("")
                 for alert in node.snapshot.recent_alerts[-5:]:

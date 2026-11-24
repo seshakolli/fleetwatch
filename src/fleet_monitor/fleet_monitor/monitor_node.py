@@ -118,6 +118,8 @@ class MonitorNode(Node):
             msg.severity = int(event.severity)
             msg.code = int(event.code)
             msg.message = event.message
+            msg.score = float(event.score)
+            msg.features = event.features
             self._alert_pub.publish(msg)
             self._recent.append(msg)
             self.store.add_alert(now, event)
@@ -158,6 +160,8 @@ class MonitorNode(Node):
             copy.severity = previous.severity
             copy.code = previous.code
             copy.message = previous.message
+            copy.score = previous.score
+            copy.features = previous.features
             msg.recent_alerts.append(copy)
         self._state_pub.publish(msg)
 

@@ -8,7 +8,10 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential \
         python3-colcon-common-extensions \
+        python3-joblib \
+        python3-matplotlib \
         python3-pytest \
+        python3-sklearn \
         ros-jazzy-launch-testing \
         ros-jazzy-launch-testing-ament-cmake \
     && rm -rf /var/lib/apt/lists/*

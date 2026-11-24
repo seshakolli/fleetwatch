@@ -50,6 +50,17 @@ PRESETS = [
     },
 ]
 
+# demo_profile:=anomaly is a fault the rules do not see: the battery drains
+# several times too fast, but it stays well above the 20% warning.
+ANOMALY_PROFILE = {
+    "amr_02": {
+        "startup_fault": "excess_drain",
+        "startup_fault_delay_sec": 8.0,
+        "battery_initial": 94.0,
+        "charge_threshold": 12.0,
+    },
+}
+
 # demo_profile:=faults is a scripted bad day: one silent robot, one stuck,
 # and one whose charge policy is set below the critical battery line.
 FAULT_PROFILE = {
@@ -94,8 +105,8 @@ def _launch_setup(context, *args, **kwargs):
     count = int(LaunchConfiguration("robot_count").perform(context))
     count = max(1, min(8, count))
     profile = LaunchConfiguration("demo_profile").perform(context).strip()
-    if profile not in ("healthy", "faults"):
-        raise RuntimeError("demo_profile must be 'healthy' or 'faults'")
+    if profile not in ("healthy", "faults", "anomaly"):
+        raise RuntimeError("demo_profile must be 'healthy', 'faults', or 'anomaly'")
     port = int(LaunchConfiguration("dashboard_port").perform(context))
     db_path = LaunchConfiguration("db_path").perform(context)
     heartbeat_timeout = float(LaunchConfiguration("heartbeat_timeout_sec").perform(context))
@@ -105,6 +116,9 @@ def _launch_setup(context, *args, **kwargs):
     if profile == "faults":
         for robot in robots:
             robot.update(FAULT_PROFILE.get(robot["robot_id"], {}))
+    elif profile == "anomaly":
+        for robot in robots:
+            robot.update(ANOMALY_PROFILE.get(robot["robot_id"], {}))
 
     actions = []
     robot_ids = []
@@ -152,6 +166,15 @@ def _launch_setup(context, *args, **kwargs):
                     "stuck_timeout_sec": stuck_timeout,
                 }
             ],
+        )
+    )
+    actions.append(
+        Node(
+            package="fleet_anomaly",
+            executable="anomaly",
+            name="fleet_anomaly",
+            output="screen",
+            parameters=[{"robot_ids": robot_ids}],
         )
     )
     actions.append(

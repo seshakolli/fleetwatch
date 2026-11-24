@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -9,9 +10,9 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from fleet_common.codes import STATUS_NAMES, AlertCode, Severity, Status
-from fleet_common.qos import state_qos
-from fleet_common.topics import FLEET_STATE
-from fleet_interfaces.msg import FleetState
+from fleet_common.qos import alert_qos, state_qos
+from fleet_common.topics import FLEET_ALERTS, FLEET_ANOMALY, FLEET_STATE
+from fleet_interfaces.msg import Alert, FleetAnomaly, FleetState
 
 import rclpy
 from rclpy.executors import ExternalShutdownException
@@ -71,6 +72,8 @@ def _state_payload(msg: FleetState) -> dict:
                 "code": code,
                 "code_name": code_name,
                 "message": alert.message,
+                "features": alert.features,
+                "score": alert.score,
                 "stamp": _stamp_seconds(alert.stamp),
             }
         )
@@ -100,7 +103,11 @@ class DashboardNode(Node):
             "robots": [],
             "recent_alerts": [],
         }
+        self._by_robot: dict[str, dict] = {}
+        self._anomaly_alerts: list[dict] = []
         self.create_subscription(FleetState, FLEET_STATE, self._on_state, state_qos())
+        self.create_subscription(FleetAnomaly, FLEET_ANOMALY, self._on_anomaly, state_qos())
+        self.create_subscription(Alert, FLEET_ALERTS, self._on_alert, alert_qos())
 
         host = str(self.get_parameter("host").value)
         port = int(self.get_parameter("port").value)
@@ -116,9 +123,57 @@ class DashboardNode(Node):
         with self._lock:
             self._payload = payload
 
+    def _on_anomaly(self, msg: FleetAnomaly) -> None:
+        by_robot = {
+            robot.robot_id: {
+                "score": float(robot.score),
+                "active": bool(robot.active),
+                "top_features": robot.top_features,
+            }
+            for robot in msg.robots
+        }
+        with self._lock:
+            self._by_robot = by_robot
+
+    def _on_alert(self, msg: Alert) -> None:
+        if int(msg.code) not in (int(AlertCode.ANOMALY), int(AlertCode.ANOMALY_CLEARED)):
+            return
+        try:
+            code_name = AlertCode(int(msg.code)).name
+        except ValueError:
+            code_name = str(int(msg.code))
+        item = {
+            "robot_id": msg.robot_id,
+            "severity": int(msg.severity),
+            "severity_name": Severity(int(msg.severity)).name,
+            "code": int(msg.code),
+            "code_name": code_name,
+            "message": msg.message,
+            "features": msg.features,
+            "score": float(msg.score),
+            "stamp": _stamp_seconds(msg.stamp),
+        }
+        with self._lock:
+            self._anomaly_alerts.append(item)
+            del self._anomaly_alerts[:-40]
+
     def snapshot(self) -> dict:
         with self._lock:
-            return dict(self._payload)
+            payload = copy.deepcopy(self._payload)
+            by_robot = dict(self._by_robot)
+            extra = list(self._anomaly_alerts)
+        for robot in payload["robots"]:
+            info = by_robot.get(robot["robot_id"])
+            robot["anomaly"] = bool(info and info["active"])
+            robot["anomaly_score"] = float(info["score"]) if info else 0.0
+            robot["anomaly_features"] = info["top_features"] if info else ""
+        seen = {(alert["robot_id"], alert["code"], alert["message"]) for alert in payload["recent_alerts"]}
+        for alert in extra:
+            key = (alert["robot_id"], alert["code"], alert["message"])
+            if key not in seen:
+                payload["recent_alerts"].append(alert)
+                seen.add(key)
+        return payload
 
     def _make_handler(self):
         node = self

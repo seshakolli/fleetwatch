@@ -191,7 +191,7 @@
       <div class="mark" aria-hidden="true"></div>
       <div>
         <h1>FLEETWATCH</h1>
-        <p>Simulated floor · rules on heartbeat, battery, stuck</p>
+        <p>Simulated floor · rules, plus a one-class Gaussian</p>
       </div>
     </div>
     <div class="stats">
@@ -320,7 +320,9 @@
       latest = data;
       document.getElementById("online").textContent = data.waiting ? "–" : String(data.online_count);
       document.getElementById("fleet").textContent = data.waiting ? "–" : String(data.robot_count);
-      document.getElementById("alerts").textContent = data.waiting ? "–" : String(data.active_alert_count);
+      var anomalyCount = (data.robots || []).filter(function (robot) { return robot.anomaly; }).length;
+      var openCount = (data.active_alert_count || 0) + anomalyCount;
+      document.getElementById("alerts").textContent = data.waiting ? "–" : String(openCount);
       document.getElementById("empty").style.display = data.robots && data.robots.length ? "none" : "grid";
       const cards = document.getElementById("cards");
       cards.innerHTML = "";
@@ -333,6 +335,7 @@
         if (robot.critical_battery) flags.push(["critical battery", "crit"]);
         else if (robot.low_battery) flags.push(["low battery", "warn"]);
         if (robot.stuck) flags.push(["stuck", "warn"]);
+        if (robot.anomaly) flags.push(["anomaly " + Number(robot.anomaly_score).toFixed(2), "warn"]);
         if (!robot.online) flags.push(["telemetry stale", "crit"]);
         const hb = robot.seconds_since_heartbeat < 0
           ? "waiting"
@@ -357,7 +360,21 @@
       alerts.forEach((alert) => {
         const li = document.createElement("li");
         li.className = "sev-" + alert.severity;
-        li.innerHTML = "<span class='who'>" + alert.robot_id + "</span><span class='code'>" + alert.code_name + "</span><span>" + alert.message + "</span>";
+        var detail = alert.message || "";
+        if (alert.code_name === "ANOMALY") {
+          var owner = null;
+          (data.robots || []).forEach(function (robot) {
+            if (robot.robot_id === alert.robot_id) owner = robot;
+          });
+          if (owner && owner.anomaly) {
+            detail = "score " + Number(owner.anomaly_score).toFixed(2);
+            if (owner.anomaly_features) detail += "; " + owner.anomaly_features;
+          }
+        }
+        if (alert.features && detail.indexOf(alert.features) === -1 && alert.code_name !== "ANOMALY") {
+          detail += " · " + alert.features;
+        }
+        li.innerHTML = "<span class='who'>" + alert.robot_id + "</span><span class='code'>" + alert.code_name + "</span><span>" + detail + "</span>";
         list.appendChild(li);
       });
       draw();

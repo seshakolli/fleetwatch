@@ -62,6 +62,8 @@ class AlertEvent:
     severity: Severity
     code: AlertCode
     message: str
+    score: float = 0.0
+    features: str = ""
 
 
 @dataclass

@@ -7,7 +7,7 @@
   "remoteEnv": {
     "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST"
   },
-  "postCreateCommand": "bash -lc 'apt-get update && apt-get install -y --no-install-recommends build-essential python3-colcon-common-extensions python3-pytest ros-jazzy-launch-testing ros-jazzy-launch-testing-ament-cmake && source /opt/ros/jazzy/setup.bash && colcon build --symlink-install'",
+  "postCreateCommand": "bash -lc 'apt-get update && apt-get install -y --no-install-recommends build-essential python3-colcon-common-extensions python3-pytest python3-sklearn python3-joblib python3-matplotlib ros-jazzy-launch-testing ros-jazzy-launch-testing-ament-cmake && source /opt/ros/jazzy/setup.bash && colcon build --symlink-install'",
   "customizations": {
     "vscode": {
       "extensions": [
