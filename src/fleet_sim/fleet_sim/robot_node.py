@@ -87,9 +87,9 @@ class RobotNode(Node):
 
         telemetry_hz = max(1.0, float(self.get_parameter("telemetry_hz").value))
         heartbeat_hz = max(0.2, float(self.get_parameter("heartbeat_hz").value))
+        self._heartbeat_interval = 1.0 / heartbeat_hz
         self.create_timer(0.05, self._on_step)
         self.create_timer(1.0 / telemetry_hz, self._on_telemetry)
-        self.create_timer(1.0 / heartbeat_hz, self._on_heartbeat)
         self.get_logger().info(
             f"{robot_id} online at ({config.x:.1f}, {config.y:.1f}) "
             f"battery {config.battery_percent:.0f}%"
@@ -101,6 +101,8 @@ class RobotNode(Node):
         self._last_step = now
         self._maybe_startup_fault(now)
         self.robot.step(dt, now)
+        if self.robot.consume_heartbeat(now, self._heartbeat_interval):
+            self._on_heartbeat()
 
     def _maybe_startup_fault(self, now: float) -> None:
         if self._startup_applied:

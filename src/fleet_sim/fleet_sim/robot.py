@@ -1,4 +1,9 @@
-"""Unicycle patrol robot with a battery and three injectable faults.
+"""Unicycle patrol robot with injectable faults.
+
+Hard faults (dead battery, lost heartbeat, stuck) are what the rule monitor
+is for. Subtle faults (excess drain, wheel slip, heartbeat jitter) keep the
+robot inside those thresholds so a model has something to find.
+
 
 The node in robot_node.py is a clock and a publisher. Everything a test
 cares about is in SimRobot.step.
@@ -10,6 +15,12 @@ import math
 from dataclasses import dataclass, field
 
 from fleet_common.codes import Status
+
+# Multipliers of the nominal heartbeat period. The long gaps stay under the
+# 3 second rule timeout when the nominal period is 1 second.
+JITTER_FACTORS = (0.35, 2.4, 0.40, 2.6, 0.50, 2.1)
+SUBTLE_FAULTS = ("excess_drain", "wheel_slip", "heartbeat_jitter")
+HARD_FAULTS = ("dead_battery", "lost_heartbeat", "stuck")
 
 
 def wrap_pi(angle: float) -> float:
@@ -51,6 +62,8 @@ class RobotConfig:
     charge_resume: float = 90.0
     arena_min: float = 0.0
     arena_max: float = 20.0
+    excess_drain_scale: float = 4.5
+    wheel_slip: float = 0.55
 
     def __post_init__(self) -> None:
         if len(self.waypoints) < 2:
@@ -78,15 +91,41 @@ class SimRobot:
         self._battery_hold: float | None = None
         self._waypoint_index = 0
         self._going_to_dock = False
+        self._last_heartbeat_at: float | None = None
+        self._jitter_index = 0
 
     def heartbeat_enabled(self) -> bool:
         return self.fault != "lost_heartbeat"
+
+    def consume_heartbeat(self, now: float, nominal_interval: float) -> bool:
+        """Return true when a beat should be published at `now`.
+
+        Nominal beats are periodic. `heartbeat_jitter` stretches and compresses
+        the period but keeps every gap inside the rule timeout at 1 Hz.
+        `lost_heartbeat` publishes nothing.
+        """
+        if nominal_interval <= 0.0:
+            raise ValueError("nominal_interval must be positive")
+        if self.fault == "lost_heartbeat":
+            return False
+        if self._last_heartbeat_at is None:
+            self._last_heartbeat_at = now
+            return True
+        interval = nominal_interval
+        if self.fault == "heartbeat_jitter":
+            interval = nominal_interval * JITTER_FACTORS[self._jitter_index]
+        if now - self._last_heartbeat_at + 1e-9 < interval:
+            return False
+        self._last_heartbeat_at = now
+        if self.fault == "heartbeat_jitter":
+            self._jitter_index = (self._jitter_index + 1) % len(JITTER_FACTORS)
+        return True
 
     def apply_fault(self, fault: str, now: float, duration_sec: float = 0.0) -> str:
         if fault == "clear":
             self._clear_fault()
             return "cleared"
-        if fault not in ("dead_battery", "lost_heartbeat", "stuck"):
+        if fault not in HARD_FAULTS + SUBTLE_FAULTS:
             raise ValueError(f"unknown fault {fault!r}")
         if self.fault == "dead_battery" and fault != "dead_battery":
             self._restore_held_battery()
@@ -169,9 +208,13 @@ class SimRobot:
         else:
             lin = cfg.cruise_speed * max(0.4, 1.0 - abs(err) / 1.4)
         self.yaw = wrap_pi(self.yaw + ang * dt)
-        self.x += lin * math.cos(self.yaw) * dt
-        self.y += lin * math.sin(self.yaw) * dt
+        slip = self.config.wheel_slip if self.fault == "wheel_slip" else 0.0
+        realized = lin * (1.0 - slip)
+        self.x += realized * math.cos(self.yaw) * dt
+        self.y += realized * math.sin(self.yaw) * dt
         self._contain()
+        # linear_speed stays the commanded speed. Slip shows up as a residual
+        # between this value and distance travelled, not as a status change.
         self.linear_speed = lin
         self.angular_speed = ang
         self.status = Status.MOVING
@@ -183,6 +226,8 @@ class SimRobot:
             if moving
             else self.config.drain_idle_per_sec
         )
+        if moving and self.fault == "excess_drain":
+            rate *= self.config.excess_drain_scale
         self.battery = max(0.0, self.battery - rate * dt)
 
     def _contain(self) -> None:
