@@ -1,15 +1,28 @@
 """The Python enums and the generated messages are one contract.
 
 Skipped when the workspace has not been built and sourced.
+
+A module-level pytest.importorskip() is unsafe here: ROS 2's launch_testing
+pytest plugin imports every test module while looking for
+generate_test_description, and it only catches Exception. importorskip raises
+Skipped (a BaseException), which aborts collection of the rest of the suite
+and makes pytest exit 5 with "1 skipped".
 """
 
 import pytest
 
-pytest.importorskip("fleet_interfaces")
+from fleet_common.codes import AlertCode, FaultKind, Severity, Status
 
-from fleet_common.codes import AlertCode, FaultKind, Severity, Status  # noqa: E402
-from fleet_interfaces.msg import Alert, Telemetry  # noqa: E402
-from fleet_interfaces.srv import InjectFault  # noqa: E402
+try:
+    from fleet_interfaces.msg import Alert, Telemetry
+    from fleet_interfaces.srv import InjectFault
+except ImportError:
+    Alert = Telemetry = InjectFault = None  # type: ignore[misc, assignment]
+
+pytestmark = pytest.mark.skipif(
+    Alert is None,
+    reason="fleet_interfaces is not built yet",
+)
 
 
 def test_status_and_alert_codes_match_the_messages():

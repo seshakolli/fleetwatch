@@ -28,7 +28,9 @@ jobs:
                 python3-sklearn \
                 ros-jazzy-launch-testing \
                 ros-jazzy-launch-testing-ament-cmake
-              python3 -m pytest -q
+              # launch_testing ships a pytest plugin that is already in
+              # ros:jazzy-ros-base. It is only needed for colcon launch tests.
+              python3 -m pytest -q -p no:launch_testing
               source /opt/ros/jazzy/setup.bash
               colcon build --event-handlers console_direct+
               source install/setup.bash
