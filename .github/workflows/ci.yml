@@ -29,9 +29,14 @@ jobs:
                 ros-jazzy-launch-testing \
                 ros-jazzy-launch-testing-ament-cmake
               python3 -m pytest -q
+              # ament setup scripts read optional variables and are not set -u safe
+              set +u
               source /opt/ros/jazzy/setup.bash
+              set -u
               colcon build --event-handlers console_direct+
+              set +u
               source install/setup.bash
+              set -u
               colcon test --event-handlers console_direct+ --return-code-on-test-failure
               colcon test-result --verbose
             '
